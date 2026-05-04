@@ -1,0 +1,10 @@
+# local excludes
+.pixi/
+output/*
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+
+# pixi environments
+.pixi/*
+!.pixi/config.toml
