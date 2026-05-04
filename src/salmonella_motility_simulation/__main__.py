@@ -104,6 +104,12 @@ def parse_args(default_input, default_output) -> argparse.Namespace:
         default=default_output,
         help="Prefix for all output files, such as TSV, JSON, and rendered PNG images.",
     )
+    parser.add_argument(
+        "--from-tsv-prefix",
+        type=Path,
+        default=None,
+        help="Load panel data from existing '<prefix>_tracks.tsv', '<prefix>_obstacles.tsv', and '<prefix>_meta.json' instead of simulating.",
+    )
 
     return parser.parse_args()
 
@@ -163,18 +169,23 @@ def main() -> None:
 
     # argument parsing (including number and type of simulations)
     args = parse_args(default_input, default_output)
-    table = load_parameter_table(args.input)
+    if args.from_tsv_prefix is not None:
+        panel_results = io_utils.load_bundle_tsv(args.from_tsv_prefix)
+        print(
+            f"Loaded {len(panel_results)} phenotype-medium panels from {args.from_tsv_prefix}"
+        )
+    else:
+        table = load_parameter_table(args.input)
+        panel_results = run_simulations(
+            table=table,
+            config=config,
+        )
+        print(f"Simulated {len(panel_results)} phenotype-medium panels")
 
-    panel_results = run_simulations(
-        table=table,
-        config=config,
-    )
-    print(f"Simulated {len(panel_results)} phenotype-medium panels")
-
-    out_files = io_utils.save_bundle_tsv(panel_results, args.output)
-    print(f"Saved TSV tracks to {out_files['tracks']}")
-    print(f"Saved TSV obstacles to {out_files['obstacles']}")
-    print(f"Saved metadata JSON to {out_files['meta']}")
+        out_files = io_utils.save_bundle_tsv(panel_results, args.output)
+        print(f"Saved TSV tracks to {out_files['tracks']}")
+        print(f"Saved TSV obstacles to {out_files['obstacles']}")
+        print(f"Saved metadata JSON to {out_files['meta']}")
 
     for panel in panel_results:
         sim = panel["sim"]
@@ -187,6 +198,8 @@ def main() -> None:
 
     # Plotting
     plotting.plot_figure(config, panel_results, args.output)
+    html_path = plotting.plot_figure_html(config, panel_results, args.output)
+    print(f"Saved interactive HTML to {html_path}")
 
 
 if __name__ == "__main__":
