@@ -69,8 +69,14 @@ def plot_figure(
     )
 
     legend_handles = [
-        Line2D([0], [0], color=panel_results[0]["sim"]["params"].color, lw=3, label=p)
-        for p in phenotypes
+        Line2D(
+            [0],
+            [0],
+            color=ordered_panels[i * len(media)]["sim"]["params"].color,
+            lw=3,
+            label=p,
+        )
+        for i, p in enumerate(phenotypes)
     ]
     fig.suptitle(
         "Single-cell motility simulation based on experimentally observed parameters",
@@ -88,7 +94,7 @@ def plot_figure(
         handles=legend_handles,
         loc="upper center",
         bbox_to_anchor=(0.5, 0.91),
-        ncol=3,
+        ncol=len(phenotypes),
         frameon=False,
         fontsize=12,
     )
@@ -99,8 +105,14 @@ def plot_figure(
         )
 
     for row, phenotype in enumerate(phenotypes):
+        print(f"Plotting phenotype {phenotype} ({row + 1} of {len(phenotypes)})...")
         fig.text(
-            0.055, 0.777 - row * 0.309, phenotype, fontsize=16, va="center", ha="center"
+            0.15,
+            1 - (0.17 + (row * 0.8 / len(phenotypes))),
+            ordered_panels[row * len(media) + col]["phenotype"],
+            fontsize=16,
+            va="center",
+            ha="right",
         )
         for col, medium in enumerate(media):
             ax = axes[row, col]
@@ -179,9 +191,18 @@ def plot_figure(
                 spine.set_edgecolor("#2e2e2e")
 
     png_path.parent.mkdir(parents=True, exist_ok=True)
+    svg_path = png_path.with_suffix(".svg")
     fig.savefig(
         str(png_path), dpi=240, facecolor=fig.get_facecolor(), bbox_inches="tight"
     )
+    print(f"Saved figure to {png_path}")
+    fig.savefig(
+        str(svg_path),
+        facecolor=fig.get_facecolor(),
+        bbox_inches="tight",
+    )
+    print(f"Saved figure to {svg_path}")
+
     plt.close(fig)
 
 

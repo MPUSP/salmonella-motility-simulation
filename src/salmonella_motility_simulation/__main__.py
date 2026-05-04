@@ -121,7 +121,7 @@ def run_simulations(
 
     phenotypes = sorted(set(k[0] for k in table.keys()))
     media = sorted(set(k[1] for k in table.keys()))
-    base_seed: int = 17
+    base_seed: int = config["simulation"].get("base_seed", 42)
     panel_results: list[dict[str, Any]] = []
 
     for row, phenotype in enumerate(phenotypes):
