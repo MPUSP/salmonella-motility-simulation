@@ -1,0 +1,23 @@
+name: Linting
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  linting:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Ruff linting
+        uses: astral-sh/ruff-action@v3
+        with:
+          src: "./src"
+
+      - name: Ruff formatting
+        uses: astral-sh/ruff-action@v3
+        with:
+          src: "./src"
+          args: "format --check --diff"
