@@ -2,7 +2,7 @@
 
 import math
 from typing import Any
-import numpy as np  # pyright: ignore[reportMissingImports]
+import numpy as np
 from salmonella_motility_simulation import classes
 
 # ---------------------------------------------------------------------------
@@ -12,12 +12,12 @@ from salmonella_motility_simulation import classes
 
 def make_obstacle_field(
     config: dict[str, Any],
-    width_um: float,
-    height_um: float,
     seed: int = 0,
 ) -> classes.ObstacleField:
     """Generate a reproducible non-overlapping disk field."""
 
+    box_width_um: float = config["simulation"]["box_width_um"]
+    box_height_um: float = config["simulation"]["box_height_um"]
     n_obstacles: int = config["obstacles"]["count"]
     radius_range_um: tuple[float, float] = config["obstacles"]["radius_range_um"]
     obstacle_clearance_um: float = config["obstacles"]["clearance_um"]
@@ -30,8 +30,8 @@ def make_obstacle_field(
     while len(circles) < n_obstacles and attempts < max_attempts:
         attempts += 1
         radius = float(rng.uniform(*radius_range_um))
-        x = float(rng.uniform(radius + 1.8, width_um - radius - 1.8))
-        y = float(rng.uniform(radius + 1.8, height_um - radius - 1.8))
+        x = float(rng.uniform(radius + 1.8, box_width_um - radius - 1.8))
+        y = float(rng.uniform(radius + 1.8, box_height_um - radius - 1.8))
         if all(
             (x - xo) ** 2 + (y - yo) ** 2 >= (radius + ro + obstacle_clearance_um) ** 2
             for xo, yo, ro in circles
@@ -141,11 +141,6 @@ def simulate_population(
     config: dict[str, Any],
     params: classes.MotilityParameters,
     obstacles: classes.ObstacleField | None,
-    n_cells: int,
-    duration_s: float,
-    dt_s: float,
-    width_um: float,
-    height_um: float,
     seed: int,
 ) -> dict[str, Any]:
     """Simulate one phenotype in one environment."""
@@ -163,10 +158,18 @@ def simulate_population(
         "stall_rotational_diffusion_scale"
     ]
 
+    dt_s: float = config["simulation"]["dt_s"]
+    duration_s: float = config["simulation"]["track_duration_s"]
+    n_cells: int = config["simulation"]["n_cells"]
+    box_width_um: float = config["simulation"]["box_width_um"]
+    box_height_um: float = config["simulation"]["box_height_um"]
+
     rng = np.random.default_rng(seed)
     n_steps = int(round(duration_s / dt_s))
 
-    pos = sample_free_positions(n_cells, width_um, height_um, obstacles, seed=seed + 1)
+    pos = sample_free_positions(
+        n_cells, box_width_um, box_height_um, obstacles, seed=seed + 1
+    )
     theta = rng.uniform(-math.pi, math.pi, size=n_cells)
     is_motile = rng.random(n_cells) < params.motile_fraction
     state = np.where(is_motile, state_run, state_nonmotile).astype(np.int8)
@@ -302,7 +305,7 @@ def simulate_population(
                             )
 
             new_x, new_y, theta_i = reflect_in_box(
-                new_x, new_y, theta_i, width_um, height_um
+                new_x, new_y, theta_i, box_width_um, box_height_um
             )
             pos[i] = (new_x, new_y)
             theta[i] = theta_i
@@ -317,6 +320,6 @@ def simulate_population(
         "is_motile": is_motile,
         "params": params,
         "obstacles": obstacles,
-        "width_um": width_um,
-        "height_um": height_um,
+        "box_width_um": box_width_um,
+        "box_height_um": box_height_um,
     }

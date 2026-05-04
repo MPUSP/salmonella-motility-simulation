@@ -20,6 +20,7 @@ simulation:
   dt_s: 0.05
   track_duration_s: 20.0
   n_cells: 26
+  base_seed: 17
 
 # Obstacle field (agarose condition only)
 obstacles:
