@@ -1,5 +1,8 @@
 """Functions for plotting the main figure."""
 
+from typing import Any
+from salmonella_motility_simulation import classes
+from pathlib import Path
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle
@@ -16,42 +19,54 @@ def panel_annotation(params: classes.MotilityParameters) -> str:
 
 
 def plot_figure(
-    table: dict[tuple[str, str], classes.MotilityParameters],
-    out_path: Path,
-    base_seed: int = 17,
+    config: dict[str, Any], panel_results: list[dict[str, Any]], prefix: Path
 ) -> None:
-    """Generate the polished six-panel track figure."""
-    fig, axes = plt.subplots(3, 2, figsize=(11.0, 11.8), facecolor="#f8f6f1")
+    """Generate summary figure with one panel per simulation."""
+
+    suffix = "tracks.png"
+    png_path = prefix.parent / f"{prefix.name}_{suffix}"
+
+    # state definitions for plotting
+    state_stalled: int = config["states"]["stalled"]
+    state_nonmotile: int = config["states"]["non_motile"]
+    box_width_um: float = config["simulation"]["box_width_um"]
+    box_height_um: float = config["simulation"]["box_height_um"]
+
+    # get unique phenotypes and media from the panel results
+    phenotypes = sorted(set(panel["phenotype"] for panel in panel_results))
+    media = sorted(set(panel["medium"] for panel in panel_results))
+
+    # figure setup
+    fig, axes = plt.subplots(
+        len(phenotypes), len(media), figsize=(12, 12), facecolor="#f8f6f1"
+    )
     fig.subplots_adjust(
-        top=0.885, bottom=0.07, left=0.12, right=0.985, hspace=0.11, wspace=0.02
+        top=0.85, bottom=0.07, left=0.12, right=0.985, hspace=0.11, wspace=0.02
     )
 
-    # get unique phenotypes and media from the table keys
-    phenotypes = sorted(set(k[0] for k in table.keys()))
-    media = sorted(set(k[1] for k in table.keys()))
     legend_handles = [
-        Line2D([0], [0], color=table[(p, media[0])].color, lw=3, label=p)
+        Line2D([0], [0], color=panel_results[0]["sim"]["params"].color, lw=3, label=p)
         for p in phenotypes
     ]
     fig.suptitle(
-        "Coarse-grained single-cell motility model grounded in observed summary parameters",
+        "Single-cell motility simulation based on experimentally observed parameters",
         fontsize=18,
-        y=0.973,
+        y=0.95,
     )
     fig.text(
         0.5,
-        0.946,
+        0.91,
         "Run, reorientation, and non-motile states in liquid versus agarose-like obstacle mesh",
         ha="center",
-        fontsize=11.8,
+        fontsize=12,
     )
     fig.legend(
         handles=legend_handles,
         loc="upper center",
-        bbox_to_anchor=(0.5, 0.942),
+        bbox_to_anchor=(0.5, 0.91),
         ncol=3,
         frameon=False,
-        fontsize=13,
+        fontsize=12,
     )
 
     for col, medium in enumerate(media):
@@ -65,25 +80,13 @@ def plot_figure(
         )
         for col, medium in enumerate(media):
             ax = axes[row, col]
-            params = table[(phenotype, medium)]
-            panel_seed = base_seed + row * 41 + col * 7
+            params = panel_results[row * len(media) + col]["sim"]["params"]
             obstacles = (
                 None
                 if medium == "liquid"
-                else make_obstacle_field(
-                    box_width_um, box_height_um, seed=panel_seed + 300
-                )
+                else panel_results[row * len(media) + col]["sim"]["obstacles"]
             )
-            sim = simulate_population(
-                params=params,
-                obstacles=obstacles,
-                n_cells=n_cells,
-                duration_s=track_duration_s,
-                dt_s=dt_s,
-                width_um=box_width_um,
-                height_um=box_height_um,
-                seed=panel_seed,
-            )
+            sim = panel_results[row * len(media) + col]["sim"]
             history = sim["history"]
             state_history = sim["state_history"]
             is_motile = sim["is_motile"]
@@ -154,15 +157,8 @@ def plot_figure(
                 spine.set_linewidth(1.0)
                 spine.set_edgecolor("#2e2e2e")
 
-    fig.text(
-        0.5,
-        0.03,
-        "Each panel shows 26 simulated cells over 20 s. The model is coarse-grained and illustrative, but directly parameterized by observed or pre-estimated summary motility parameters.",
-        ha="center",
-        fontsize=10.5,
-    )
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    png_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        str(out_path), dpi=240, facecolor=fig.get_facecolor(), bbox_inches="tight"
+        str(png_path), dpi=240, facecolor=fig.get_facecolor(), bbox_inches="tight"
     )
     plt.close(fig)

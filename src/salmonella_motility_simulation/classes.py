@@ -2,7 +2,7 @@
 # Dataclasses
 # ---------------------------------------------------------------------------
 from dataclasses import dataclass
-import numpy as np # pyright: ignore[reportMissingImports]
+import numpy as np  # pyright: ignore[reportMissingImports]
 
 
 @dataclass(frozen=True)

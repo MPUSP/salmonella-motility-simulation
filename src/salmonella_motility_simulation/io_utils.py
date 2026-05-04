@@ -91,8 +91,8 @@ def save_bundle_tsv(panels: list[dict[str, Any]], out_prefix: Path) -> dict[str,
                 "seed": int(panel["seed"]),
                 "dt_s": float(panel["dt_s"]),
                 "duration_s": float(panel["duration_s"]),
-                "width_um": float(sim["width_um"]),
-                "height_um": float(sim["height_um"]),
+                "box_width_um": float(sim["box_width_um"]),
+                "box_height_um": float(sim["box_height_um"]),
                 "params": asdict(sim["params"]),
             }
         )
@@ -198,8 +198,8 @@ def load_bundle_tsv(prefix: Path) -> list[dict[str, Any]]:
             "is_motile": is_motile,
             "params": classes.MotilityParameters(**panel_meta["params"]),
             "obstacles": obstacle_field,
-            "width_um": float(panel_meta["width_um"]),
-            "height_um": float(panel_meta["height_um"]),
+            "box_width_um": float(panel_meta["box_width_um"]),
+            "box_height_um": float(panel_meta["box_height_um"]),
         }
         panel_results.append(
             {
