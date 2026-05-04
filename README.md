@@ -2,6 +2,8 @@
 
 An agent-based, standalone 2D single-cell motility simulation for flagellated bacteria.
 
+![](data/screencast.gif)
+
 This project contains Python scripts to simulate single-cell movement in various predefined conditions.
 These conditions are currently:
 
