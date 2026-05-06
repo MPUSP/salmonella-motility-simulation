@@ -198,6 +198,7 @@ def main() -> None:
 
     # Plotting
     plotting.plot_figure(config, panel_results, args.output)
+    plotting.plot_summary(panel_results, args.output)
     html_path = plotting.plot_figure_html(config, panel_results, args.output)
     print(f"Saved interactive HTML to {html_path}")
 

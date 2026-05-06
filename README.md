@@ -1,5 +1,9 @@
 # Salmonella Motility Simulation
 
+[![Linting](https://github.com/MPUSP/salmonella-motility-simulation/actions/workflows/linting.yml/badge.svg)](https://github.com/MPUSP/salmonella-motility-simulation/actions/workflows/linting.yml)
+[![Testing](https://github.com/MPUSP/salmonella-motility-simulation/actions/workflows/testing.yml/badge.svg)](https://github.com/MPUSP/salmonella-motility-simulation/actions/workflows/testing.yml)
+[![pages-build-deployment](https://github.com/MPUSP/salmonella-motility-simulation/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/MPUSP/salmonella-motility-simulation/actions/workflows/pages/pages-build-deployment)
+
 An agent-based, standalone 2D single-cell motility simulation for flagellated bacteria.
 
 ![](data/screencast.gif)
@@ -132,6 +136,13 @@ All strain-specific parameters are stored in `data/motility_summary_parameters.c
 - `passive_diffusion_um2_s`: Weak translational diffusion used for non-motile cells, reorientation motion, and stalled motion.
 - `stall_probability`: In agarose only, probability that an obstacle contact leads to a short stall instead of tangent sliding.
 - `stall_mean_duration_s`: Mean duration of a stall event in agarose.
+
+## Authors
+
+- Concept & initial draft: Marc Erhardt, Maria Giralt Zuniga (Humboldt University Berlin, MPUSP)
+- Code review, restructuring, editing: Michael Jahn (MPUSP)
+
+The initial draft was created with assistance of a large language model (LLM).
 
 ## Citation
 

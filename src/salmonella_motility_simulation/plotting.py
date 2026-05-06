@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle
@@ -195,14 +196,89 @@ def plot_figure(
     fig.savefig(
         str(png_path), dpi=240, facecolor=fig.get_facecolor(), bbox_inches="tight"
     )
-    print(f"Saved figure to {png_path}")
+    print(f"Saved track figure to {png_path}")
     fig.savefig(
         str(svg_path),
         facecolor=fig.get_facecolor(),
         bbox_inches="tight",
     )
-    print(f"Saved figure to {svg_path}")
+    print(f"Saved track figure to {svg_path}")
 
+    plt.close(fig)
+
+
+def plot_summary(panel_results: list[dict[str, Any]], prefix: Path) -> None:
+    """Histograms of per-cell track length, one panel per medium condition."""
+
+    png_path = prefix.parent / f"{prefix.name}_summary.png"
+    svg_path = png_path.with_suffix(".svg")
+
+    phenotypes, media, ordered_panels = _ordered_panels(panel_results)
+
+    # compute per-cell total path length for every panel
+    # history shape: (n_steps, n_cells, 2)
+    track_lengths: dict[tuple[str, str], np.ndarray] = {}
+    for panel in ordered_panels:
+        history = panel["sim"]["history"]  # (n_steps, n_cells, 2)
+        steps = np.diff(history, axis=0)  # (n_steps-1, n_cells, 2)
+        lengths = np.sum(np.sqrt((steps**2).sum(axis=2)), axis=0)  # (n_cells,)
+        track_lengths[(panel["phenotype"], panel["medium"])] = lengths
+
+    n_media = len(media)
+    fig, axes = plt.subplots(
+        1,
+        n_media,
+        figsize=(5 * n_media, 4),
+        facecolor="#f8f6f1",
+        squeeze=False,
+    )
+    fig.subplots_adjust(top=0.82, bottom=0.14, left=0.09, right=0.97, wspace=0.28)
+    fig.suptitle("Track length distribution per medium / strain", fontsize=14, y=0.96)
+
+    for col, medium in enumerate(media):
+        ax = axes[0, col]
+        ax.set_facecolor("#fcfbf8")
+        ax.set_title(
+            "liquid" if medium == "liquid" else "agarose-like mesh", fontsize=12
+        )
+        ax.set_xlabel("Track length (µm)", fontsize=10)
+        ax.set_ylabel("Cell count", fontsize=10) if col == 0 else None
+
+        legend_handles = []
+        for phenotype in phenotypes:
+            lengths = track_lengths.get((phenotype, medium))
+            if lengths is None:
+                continue
+            # Retrieve the color stored in params for this panel
+            panel = next(
+                p
+                for p in ordered_panels
+                if p["phenotype"] == phenotype and p["medium"] == medium
+            )
+            color = panel["sim"]["params"].color
+            ax.grid(alpha=0.3, zorder=-1)
+            ax.hist(
+                lengths,
+                bins=range(0, 600, 10),
+                alpha=0.6,
+                color=color,
+                edgecolor="none",
+            )
+
+            legend_handles.append(Line2D([0], [0], color=color, lw=3, label=phenotype))
+
+        ax.legend(handles=legend_handles, frameon=False, fontsize=9)
+        for spine in ax.spines.values():
+            spine.set_linewidth(0.8)
+            spine.set_edgecolor("#2e2e2e")
+
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(
+        str(png_path), dpi=180, facecolor=fig.get_facecolor(), bbox_inches="tight"
+    )
+    print(f"Saved summary figure to {png_path}")
+    fig.savefig(str(svg_path), facecolor=fig.get_facecolor(), bbox_inches="tight")
+    print(f"Saved summary figure to {svg_path}")
     plt.close(fig)
 
 
@@ -240,6 +316,9 @@ def plot_figure_html(
                 "history": sim["history"].tolist(),
                 "stateHistory": sim["state_history"].astype(int).tolist(),
                 "isMotile": sim["is_motile"].astype(bool).tolist(),
+                "trackLengths": np.sum(
+                    np.sqrt((np.diff(sim["history"], axis=0) ** 2).sum(axis=2)), axis=0
+                ).tolist(),
                 "obstacles": obstacle_rows,
             }
         )
@@ -399,6 +478,23 @@ def plot_figure_html(
             font-size: 0.88rem;
             margin-top: 8px;
         }
+
+        .summary-wrap {
+            margin-top: 16px;
+        }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 14px;
+            margin-top: 10px;
+        }
+
+        .summary-canvas {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 1.7;
+        }
     </style>
 </head>
 <body>
@@ -427,6 +523,8 @@ def plot_figure_html(
 
         <section class="grid" id="panelGrid"></section>
         <p class="hint">Tip: move the time slider to replay track evolution and use phenotype/medium filters to focus on selected subgroups.</p>
+
+        <section class="summary-grid" id="summaryGrid"></section>
     </main>
 
     <script>
@@ -444,7 +542,10 @@ def plot_figure_html(
         };
 
         const grid = document.getElementById("panelGrid");
+        const summaryGrid = document.getElementById("summaryGrid");
+        const summarySection = document.getElementById("summarySection");
         const cards = new Map();
+        const summaryCards = new Map();
 
         function makeCheckboxRow(value, checked, onChange) {
             const label = document.createElement("label");
@@ -563,14 +664,165 @@ def plot_figure_html(
         }
 
         function applyVisibilityAndRedraw() {
+            let anyVisibleTrack = false;
             for (const panel of DATA.panels) {
                 const card = cards.get(panel.panelIndex);
                 if (!card) continue;
                 const visible = state.phenotypes.has(panel.phenotype) && state.media.has(panel.medium);
                 card.style.display = visible ? "block" : "none";
                 if (visible) {
+                    anyVisibleTrack = true;
                     drawPanel(card, panel);
                 }
+            }
+            drawSummaryPanels();
+            summarySection.style.display = anyVisibleTrack ? "block" : "none";
+        }
+
+        function computeVisibleTrackLengths(panel) {
+            const maxStep = Math.min(state.step, panel.history.length - 1);
+            const maxCells = Math.min(state.cells, panel.isMotile.length);
+            const lengths = [];
+
+            for (let i = 0; i < maxCells; i += 1) {
+                let total = 0;
+                for (let step = 1; step <= maxStep; step += 1) {
+                    const prev = panel.history[step - 1][i];
+                    const curr = panel.history[step][i];
+                    const dx = curr[0] - prev[0];
+                    const dy = curr[1] - prev[1];
+                    total += Math.hypot(dx, dy);
+                }
+                lengths.push(total);
+            }
+            return lengths;
+        }
+
+        function drawSummaryCard(card, medium) {
+            const canvas = card.querySelector("canvas");
+            const ctx = canvas.getContext("2d");
+            canvas.width = PANEL_W;
+            canvas.height = 420;
+
+            const visiblePanels = DATA.panels.filter(
+                (p) =>
+                    p.medium === medium &&
+                    state.phenotypes.has(p.phenotype) &&
+                    state.media.has(p.medium)
+            );
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (visiblePanels.length === 0) {
+                card.style.display = "none";
+                return;
+            }
+            card.style.display = "block";
+
+            const visiblePanelData = visiblePanels.map((panel) => ({
+                panel,
+                lengths: computeVisibleTrackLengths(panel),
+            }));
+
+            let maxLength = 0;
+            for (const { lengths } of visiblePanelData) {
+                for (const len of lengths) {
+                    if (len > maxLength) maxLength = len;
+                }
+            }
+            maxLength = Math.max(maxLength, 10);
+
+            const bins = 20;
+            const binWidth = maxLength / bins;
+            const allCounts = [];
+            const perPanelCounts = [];
+
+            for (const { panel, lengths } of visiblePanelData) {
+                const counts = new Array(bins).fill(0);
+                for (const len of lengths) {
+                    const idx = Math.min(Math.floor(len / binWidth), bins - 1);
+                    counts[idx] += 1;
+                }
+                perPanelCounts.push({ panel, counts });
+                allCounts.push(...counts);
+            }
+
+            const maxCount = Math.max(...allCounts, 1);
+            const margin = { left: 56, right: 16, top: 16, bottom: 42 };
+            const chartW = canvas.width - margin.left - margin.right;
+            const chartH = canvas.height - margin.top - margin.bottom;
+
+            ctx.strokeStyle = "#d6e0e6";
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= 4; i += 1) {
+                const y = margin.top + (chartH * i) / 4;
+                ctx.beginPath();
+                ctx.moveTo(margin.left, y);
+                ctx.lineTo(margin.left + chartW, y);
+                ctx.stroke();
+            }
+
+            const barGroupWidth = chartW / bins;
+            const barWidth = (barGroupWidth * 0.88) / perPanelCounts.length;
+            perPanelCounts.forEach(({ panel, counts }, panelIdx) => {
+                ctx.fillStyle = panel.color;
+                ctx.globalAlpha = 0.58;
+                for (let b = 0; b < bins; b += 1) {
+                    const count = counts[b];
+                    if (count === 0) continue;
+                    const h = (count / maxCount) * chartH;
+                    const x = margin.left + b * barGroupWidth + panelIdx * barWidth;
+                    const y = margin.top + chartH - h;
+                    ctx.fillRect(x, y, Math.max(barWidth - 1, 1), h);
+                }
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.strokeStyle = "#314552";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(margin.left, margin.top);
+            ctx.lineTo(margin.left, margin.top + chartH);
+            ctx.lineTo(margin.left + chartW, margin.top + chartH);
+            ctx.stroke();
+
+            ctx.fillStyle = "#1d313d";
+            ctx.font = "700 13px Avenir Next, Helvetica, Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("Track length (um)", margin.left + chartW / 2, canvas.height - 12);
+            ctx.save();
+            ctx.translate(16, margin.top + chartH / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText("Cell count", 0, 0);
+            ctx.restore();
+
+            ctx.font = "12px Avenir Next, Helvetica, Arial, sans-serif";
+            ctx.textAlign = "left";
+            ctx.fillText("0", margin.left - 8, margin.top + chartH + 14);
+            ctx.textAlign = "right";
+            ctx.fillText(String(Math.round(maxLength)), margin.left + chartW, margin.top + chartH + 14);
+
+            const legendY = margin.top + 4;
+            let legendX = margin.left + 6;
+            ctx.textAlign = "left";
+            ctx.font = "12px Avenir Next, Helvetica, Arial, sans-serif";
+            for (const { panel } of perPanelCounts) {
+                ctx.fillStyle = panel.color;
+                ctx.fillRect(legendX, legendY, 11, 11);
+                legendX += 15;
+                ctx.fillStyle = "#20333f";
+                ctx.fillText(panel.phenotype, legendX, legendY + 10);
+                legendX += ctx.measureText(panel.phenotype).width + 14;
+            }
+        }
+
+        function drawSummaryPanels() {
+            for (const medium of DATA.media) {
+                const card = summaryCards.get(medium);
+                if (!card) continue;
+                drawSummaryCard(card, medium);
             }
         }
 
@@ -630,11 +882,29 @@ def plot_figure_html(
             }
         }
 
+        function renderSummaryCards() {
+            summaryGrid.innerHTML = "";
+            for (const medium of DATA.media) {
+                const card = document.createElement("article");
+                card.className = "panel";
+                const title = document.createElement("h3");
+                title.className = "panel-title";
+                title.textContent = `Track lengths / ${medium}`;
+                const canvas = document.createElement("canvas");
+                canvas.className = "summary-canvas";
+                canvas.setAttribute("aria-label", `${medium} track length summary`);
+                card.append(title, canvas);
+                summaryGrid.appendChild(card);
+                summaryCards.set(medium, card);
+            }
+        }
+
         function init() {
             document.getElementById("title").textContent = DATA.title;
             document.getElementById("subtitle").textContent = DATA.subtitle;
             setupOptionControls();
             renderCards();
+            renderSummaryCards();
             setupSliders();
             applyVisibilityAndRedraw();
         }
