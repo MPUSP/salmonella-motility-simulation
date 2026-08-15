@@ -16,3 +16,6 @@ jobs:
 
       - name: testing
         run: pixi run simulation
+
+      - name: dynamics tests
+        run: pixi run tests
