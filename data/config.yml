@@ -7,16 +7,33 @@
 #   _um2_s = micrometres squared per second
 
 # Cell state identifiers (integer flags used internally)
+# The reorient state is only occupied by the legacy dynamics below.
 states:
   run: 0
   reorient: 1
   stalled: 2
   non_motile: 3
 
+# Dynamics rules. Both default to true, which is the corrected behaviour.
+# Set both to false to reproduce release 1.0.0 exactly.
+dynamics:
+  # true:  a turning cell changes heading and keeps swimming on the same step,
+  #        which is the walker the persistence relation is fitted through.
+  # false: the cell stops advancing for reorientation_duration_s.
+  instantaneous_reorientation: true
+  # true:  the stall test is drawn once per contact event, so stall_probability
+  #        is the chance that one encounter ends in a stall.
+  # false: the test is drawn on every time step of continued overlap, so stall
+  #        occupancy grows without limit as dt_s shrinks.
+  stall_draw_per_contact: true
+
 # Simulation domain and timing
 simulation:
   box_width_um: 148.0
   box_height_um: 96.0
+  # Multiplies both box dimensions and scales the obstacle count with the box
+  # area, so a larger domain keeps the mesh density. 1.0 changes nothing.
+  box_scale: 1.0
   dt_s: 0.05
   track_duration_s: 20.0
   n_cells: 26
@@ -28,9 +45,13 @@ obstacles:
   radius_range_um: [2.5, 5.2]
   clearance_um: 1.7
 
-# Internal noise and contact-interaction scaling factors
+# Internal noise and contact-interaction scaling factors.
+# Each is a multiple of passive_diffusion_um2_s, except stall_slide_fraction.
 noise:
   run_translational_scale: 0.12
+  # Only the legacy dynamics read this one.
   reorientation_diffusion_scale: 0.40
+  # This was a literal inside the integration loop until now. Same value.
+  stall_translational_scale: 0.20
   stall_slide_fraction: 0.28
   stall_rotational_diffusion_scale: 1.8

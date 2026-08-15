@@ -4,12 +4,16 @@ Coarse-grained 2D single-cell motility simulation for different strains and envi
 Model summary
 -------------
 - A fixed fraction of cells are permanently non-motile and diffuse weakly.
-- Motile cells alternate between:
-  1. run mode: ballistic motion with rotational diffusion
-  2. reorientation mode: short pause / weakly diffusive phase followed by a turn
+- Motile cells run ballistically with rotational diffusion, and reorient at a
+  phenotype-specific rate: the heading changes by a random turn angle and the
+  cell keeps swimming.
 - In agarose, static circular obstacles introduce explicit contact interactions:
   cells are projected to the obstacle surface and then either slide tangentially
-  or pause transiently with a phenotype-specific stall probability.
+  or pause transiently with a phenotype-specific stall probability, drawn once
+  per contact event.
+
+Both dynamics rules are selectable in `data/config.yml`; see the ``dynamics``
+section there and the module docstring of ``simulation``.
 
 The model is intentionally simple, interpretable, and directly parameterized by
 observed or pre-estimated summary quantities. It is illustrative rather than
@@ -38,7 +42,11 @@ import numpy as np
 def load_parameter_table(
     csv_path: Path,
 ) -> dict[tuple[str, str], classes.MotilityParameters]:
-    """Load and validate phenotype-by-medium simulation parameters."""
+    """Load and validate phenotype-by-medium simulation parameters.
+
+    ``reorientation_duration_s`` is optional. Only the legacy dynamics read it,
+    so a table written for the default dynamics need not carry it.
+    """
     df = pd.read_csv(csv_path)
     required = {
         "phenotype",
@@ -48,7 +56,6 @@ def load_parameter_table(
         "run_speed_um_s",
         "rotational_diffusion_rad2_s",
         "reorientation_rate_s",
-        "reorientation_duration_s",
         "turn_angle_sd_rad",
         "passive_diffusion_um2_s",
         "stall_probability",
@@ -72,7 +79,7 @@ def load_parameter_table(
             ),
             reorientation_rate_s=float(max(row["reorientation_rate_s"], 0.0)),
             reorientation_duration_s=float(
-                max(row["reorientation_duration_s"], 1.0e-6)
+                max(row.get("reorientation_duration_s", 0.0), 0.0)
             ),
             turn_angle_sd_rad=float(max(row["turn_angle_sd_rad"], 1.0e-6)),
             passive_diffusion_um2_s=float(max(row["passive_diffusion_um2_s"], 0.0)),
@@ -167,6 +174,10 @@ def main() -> None:
     with open(config_yaml) as _f:
         config = yaml.safe_load(_f)
 
+    # Enlarge the box if asked, and scale the obstacle count with its area so
+    # the mesh keeps the density it was tuned to. A box_scale of 1.0 is a no-op.
+    config = simulation.apply_box_scale(config)
+
     # argument parsing (including number and type of simulations)
     args = parse_args(default_input, default_output)
     if args.from_tsv_prefix is not None:
@@ -192,8 +203,11 @@ def main() -> None:
         n_cells_panel = int(sim["history"].shape[1])
         n_steps_panel = int(sim["history"].shape[0])
         n_obstacles = 0 if sim["obstacles"] is None else sim["obstacles"].n_obstacles
+        area_fraction = simulation.obstacle_area_fraction(
+            sim["obstacles"], sim["box_width_um"], sim["box_height_um"]
+        )
         print(
-            f"  - {panel['phenotype']} / {panel['medium']}: cells={n_cells_panel}, steps={n_steps_panel}, obstacles={n_obstacles}, seed={panel['seed']}"
+            f"  - {panel['phenotype']} / {panel['medium']}: cells={n_cells_panel}, steps={n_steps_panel}, obstacles={n_obstacles}, obstacle_area_fraction={area_fraction:.3f}, seed={panel['seed']}"
         )
 
     # Plotting
